@@ -1,0 +1,51 @@
+name: Daily US Market Breadth Shadow Logger
+
+on:
+  workflow_dispatch:
+    inputs:
+      force_run:
+        description: "Force run even on NY weekend or US holiday"
+        type: boolean
+        default: true
+  schedule:
+    # 22:30 UTC Mon-Fri = 06:30 HKT Tue-Sat (after US close in both EST & EDT)
+    - cron: "30 22 * * 1-5"
+
+permissions:
+  contents: write
+
+jobs:
+  log-breadth:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run daily breadth logger
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_run }}" = "true" ]; then
+            python daily_breadth_logger.py --force
+          else
+            python daily_breadth_logger.py
+          fi
+
+      - name: Commit and push breadth_daily.csv if updated
+        run: |
+          if [ -f breadth_daily.csv ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add breadth_daily.csv
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(breadth): update daily snapshot"
+              git push
+            else
+              echo "No changes to commit."
+            fi
+          else
+            echo "breadth_daily.csv not created (skipped run)."
+          fi
