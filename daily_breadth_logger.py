@@ -261,9 +261,20 @@ def main():
         last_date = str(last.get("us_trade_date") or "").strip()
         try:
             last_spy_close = float(last.get("spy_close") or 0.0)
+            last_spy_chg = float(last.get("spy_chg_pct") or 0.0)
             last_spy_vol = float(last.get("spy_volume") or 0.0)
+            last_all_nh = int(float(last.get("all_nh") or -1))
+            last_all_nl = int(float(last.get("all_nl") or -1))
         except ValueError:
-            last_spy_close, last_spy_vol = 0.0, 0.0
+            last_spy_close, last_spy_chg, last_spy_vol = 0.0, 0.0, 0.0
+            last_all_nh, last_all_nl = -1, -1
+
+        same_price = (
+            abs(last_spy_close - round(m["spy"]["close"], 2)) < 0.005
+            and abs(last_spy_chg - round(m["spy"]["chg_pct"], 2)) < 0.015
+        )
+        vol_rel_diff = abs(last_spy_vol - m["spy"]["volume"]) / max(last_spy_vol, 1.0)
+        same_vol_or_breadth = (vol_rel_diff < 0.01) or (all_nh == last_all_nh and all_nl == last_all_nl)
 
         if last_date == ny_date_str:
             mode = "DRY_RUN" if args.dry_run else "UPDATED"
@@ -271,10 +282,14 @@ def main():
         elif (
             not args.force
             and m["spy"]["volume"] > 0
-            and abs(last_spy_close - m["spy"]["close"]) < 0.001
-            and abs(last_spy_vol - m["spy"]["volume"]) < 1.0
+            and same_price
+            and same_vol_or_breadth
         ):
-            print(f"[SKIP] US holiday detected (SPY unchanged: close={m['spy']['close']}, vol={int(m['spy']['volume'])})")
+            print(
+                f"[SKIP] US holiday detected (SPY unchanged: close={m['spy']['close']:.2f}, "
+                f"chg={m['spy']['chg_pct']:.2f}%, vol_diff={vol_rel_diff*100:.2f}%, "
+                f"NH/NL={all_nh}/{all_nl})"
+            )
             return 0
 
     def _sum_col(rows, col):
@@ -338,6 +353,7 @@ def main():
 
     if not args.dry_run:
         new_rows = history + [row]
+        new_rows.sort(key=lambda r: str(r.get("us_trade_date") or "").strip())
         _write_rows(CSV_PATH, new_rows)
         print(f"[OK] {mode} -> {CSV_PATH.name} (total_rows={len(new_rows)})")
     else:
