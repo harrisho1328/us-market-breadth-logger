@@ -6,7 +6,7 @@ on:
       force_run:
         description: "Force run even on NY weekend or US holiday"
         type: boolean
-        default: true
+        default: false
   schedule:
     # 22:30 UTC Mon-Fri = 06:30 HKT Tue-Sat (after US close in both EST & EDT)
     - cron: "30 22 * * 1-5"
